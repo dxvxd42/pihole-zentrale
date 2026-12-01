@@ -1,0 +1,8 @@
+# Geheimnisse und persönliche Daten – nie veröffentlichen
+.passwort
+*.passwort
+image/
+*.img
+*.img.xz
+*.sha256
+*.bak*

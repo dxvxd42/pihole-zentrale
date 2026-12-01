@@ -1,0 +1,23 @@
+#cloud-config
+hostname: pihole
+manage_etc_hosts: true
+timezone: Europe/Berlin
+locale: de_DE.UTF-8
+keyboard:
+  model: pc105
+  layout: de
+ssh_pwauth: false
+enable_ssh: true
+users:
+- name: pi
+  groups: users,adm,dialout,audio,netdev,video,plugdev,cdrom,games,input,gpio,spi,i2c,render,sudo
+  shell: /bin/bash
+  lock_passwd: true
+  sudo: ALL=(ALL) NOPASSWD:ALL
+  ssh_authorized_keys:
+  - DEIN-ÖFFENTLICHER-SSH-SCHLÜSSEL (Inhalt von ~/.ssh/pihole_ed25519.pub)
+rpi:
+  interfaces:
+    serial: false
+runcmd:
+- [ systemctl, enable, --now, ssh ]
