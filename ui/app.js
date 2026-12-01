@@ -152,7 +152,8 @@ const readGroups = body => $$('input[name=grp]:checked', body).map(i => +i.value
 
 /* ---------- Erklärungen je Reiter ---------- */
 const HELP = {
-  dash: `<p>Bevor ein Gerät eine Seite öffnet, fragt es: <b>„Welche Adresse hat beispiel.de?“</b> – das ist eine <b>Anfrage</b>. Eine einzige Webseite löst oft 20–100 Anfragen aus (Bilder, Schriften, Werbung, Tracker …).</p>
+  dash: `<div class="why"><b>Wozu?</b> Auf einen Blick sehen, <b>ob der Pi-hole arbeitet</b> und wie viel er dir erspart. Außerdem fallen hier <b>Auffälligkeiten</b> auf: Schickt ein Gerät plötzlich tausende Anfragen (z. B. ein Fernseher, der ständig Nutzungsdaten sendet), steht es oben bei „Aktivste Geräte“.</div>
+    <p>Bevor ein Gerät eine Seite öffnet, fragt es: <b>„Welche Adresse hat beispiel.de?“</b> – das ist eine <b>Anfrage</b>. Eine einzige Webseite löst oft 20–100 Anfragen aus (Bilder, Schriften, Werbung, Tracker …).</p>
     <ul>
       <li><b>Anfragen:</b> alle Fragen deiner Geräte in den letzten 24 Stunden.</li>
       <li><b>Blockiert:</b> so oft wurde Werbung oder ein Tracker verhindert. <b>Anteil blockiert</b> liegt normalerweise bei 10–30 %.</li>
@@ -160,7 +161,8 @@ const HELP = {
       <li><b>Zeitverlauf:</b> jeder Balken sind 10 Minuten – <span style="color:var(--ok)">grün</span> erlaubt, <span style="color:var(--block)">rot</span> blockiert. Mit der Maus drüberfahren zeigt die Zahlen.</li>
     </ul>
     <p class="tip-line">💡 Klick auf eine Domain oder ein Gerät in den Listen unten zeigt dir die passenden Anfragen.</p>`,
-  queries: `<p>Hier steht <b>jede einzelne Anfrage</b>, die neueste oben. So siehst du genau, welches Gerät wann welche Adresse wissen wollte.</p>
+  queries: `<div class="why"><b>Wozu?</b> Vor allem zur <b>Fehlersuche</b>: Geht eine Seite, ein Link oder eine App nicht, siehst du hier, ob der Pi-hole etwas blockiert hat – und gibst es mit einem Klick frei. Außerdem siehst du, <b>was ein Gerät im Hintergrund tut</b>, z. B. mit welchen Hersteller-Servern dein Fernseher spricht.</div>
+    <p>Hier steht <b>jede einzelne Anfrage</b>, die neueste oben. So siehst du genau, welches Gerät wann welche Adresse wissen wollte.</p>
     <ul>
       <li><span class="tag ok">Weitergeleitet</span> erlaubt – die Antwort kam verschlüsselt aus dem Internet.</li>
       <li><span class="tag cache">Zwischenspeicher</span> erlaubt – war schon bekannt und wurde sofort beantwortet.</li>
@@ -168,7 +170,8 @@ const HELP = {
       <li><b>Typ:</b> A = IPv4-Adresse, AAAA = IPv6-Adresse, HTTPS = Verbindungsdaten, PTR = Rückfrage „wer ist diese IP?“ (harmlos, macht das Netz selbst).</li>
     </ul>
     <p class="tip-line">💡 <b>Eine Seite oder App geht nicht?</b> Filter auf „Nur blockierte“, nach der Uhrzeit schauen und bei der passenden Domain <b>Erlauben</b> drücken. Mit <b>Sperren</b> verbietest du eine Adresse.</p>`,
-  domains: `<p><b>Deine eigenen Regeln.</b> Sie gelten zusätzlich zu den Sperrlisten – und haben Vorrang: Was du hier erlaubst, wird nie blockiert.</p>
+  domains: `<div class="why"><b>Wozu?</b> Zum <b>Feinjustieren</b>. Sperrlisten sind nie perfekt: Was du brauchst, aber blockiert wird (Paketverfolgung, Gutschein-Links, eine Shopping-App), <b>erlaubst</b> du hier dauerhaft. Und was auf keiner Liste steht (z. B. TikTok, Glücksspiel-Seiten), kannst du gezielt <b>sperren</b>.</div>
+    <p><b>Deine eigenen Regeln.</b> Sie gelten zusätzlich zu den Sperrlisten – und haben Vorrang: Was du hier erlaubst, wird nie blockiert.</p>
     <ul>
       <li><b>Erlauben:</b> Ausnahme für eine Adresse, die eine Sperrliste fälschlich blockiert.</li>
       <li><b>Sperren:</b> eine Adresse zusätzlich verbieten, z. B. eine Seite, die nicht aufgerufen werden soll.</li>
@@ -177,35 +180,40 @@ const HELP = {
       <li><b>Regex:</b> Suchmuster für Fortgeschrittene – brauchst du normalerweise nicht.</li>
     </ul>
     <p class="tip-line">💡 Mit dem Schalter kannst du eine Regel kurz ausschalten, ohne sie zu löschen.</p>`,
-  lists: `<p><b>Sperrlisten</b> sind Listen mit tausenden bekannten Werbe-, Tracking- und Schadseiten-Adressen. Sie werden von Freiwilligen gepflegt; der Pi-hole lädt sie <b>jeden Sonntag automatisch</b> neu.</p>
+  lists: `<div class="why"><b>Wozu?</b> Die Listen bestimmen, <b>wie stark gefiltert wird</b>. Statt jede Werbeadresse selbst einzutragen, übernimmst du Listen, die andere täglich pflegen. Zusätzliche Listen lohnen sich für <b>mehr Schutz</b> – z. B. „HaGeZi Bedrohungen“ gegen Betrugs- und Phishing-Seiten – oder wenn noch zu viel Werbung durchkommt.</div>
+    <p><b>Sperrlisten</b> sind Listen mit tausenden bekannten Werbe-, Tracking- und Schadseiten-Adressen. Sie werden von Freiwilligen gepflegt; der Pi-hole lädt sie <b>jeden Sonntag automatisch</b> neu.</p>
     <ul>
       <li><b>Neue Liste:</b> Adresse eintragen (oder einen Vorschlag anklicken) → Hinzufügen → <b>Listen aktualisieren</b>. Erst danach wirkt sie.</li>
       <li><b>Mehr Listen = mehr blockiert</b>, aber auch öfter mal eine Seite, die nicht richtig geht.</li>
       <li><b>Empfehlung:</b> Die vorhandene StevenBlack-Liste reicht für den Anfang. Als Zusatz ist <b>HaGeZi Multi</b> gut und ausgewogen.</li>
       <li><b>Erlaubt-Liste:</b> das Gegenteil – eine Liste von Ausnahmen. Brauchst du selten.</li>
     </ul>`,
-  clients: `<p><b>Geräte</b> sind alles, was den Pi-hole fragt: Handy, Laptop, Fernseher, Konsole …</p>
+  clients: `<div class="why"><b>Wozu?</b> Hier siehst du, <b>welche Geräte überhaupt im Netz sind</b> – ein unbekanntes Gerät fällt so schnell auf. Und es ist die <b>Voraussetzung für eigene Regeln</b>: Nur ein eingetragenes Gerät kannst du einer Gruppe zuweisen.</div>
+    <p><b>Geräte</b> sind alles, was den Pi-hole fragt: Handy, Laptop, Fernseher, Konsole …</p>
     <ul>
       <li><b>Im Netz gesehen</b> (unten) füllt sich von selbst, sobald die FritzBox den Pi-hole als DNS-Server verteilt.</li>
       <li><b>Eintragen musst du ein Gerät nur</b>, wenn es andere Regeln bekommen soll als der Rest – dann weist du ihm eine Gruppe zu (siehe Reiter <a data-go="groups">Gruppen</a>).</li>
       <li>Am besten über die <b>MAC-Adresse</b> eintragen (Knopf „Eintragen“ macht das automatisch) – die bleibt gleich, die IP kann sich ändern.</li>
       <li>Nicht eingetragene Geräte gehören automatisch zur Gruppe <b>„Default“</b>.</li>
     </ul>`,
-  groups: `<p><b>Gruppen</b> erlauben unterschiedliche Regeln für unterschiedliche Geräte. Ohne eigene Gruppen gilt für alle Geräte dasselbe – das reicht für die meisten.</p>
+  groups: `<div class="why"><b>Wozu?</b> Wenn <b>nicht alle Geräte gleich behandelt</b> werden sollen: ein Kinder-Tablet mit Jugendschutz-Liste, ein Arbeitslaptop ganz ohne Filter, ein Fernseher mit extra strenger Tracking-Sperre oder Gäste, bei denen nichts kaputtgehen soll. Brauchst du keins davon, kannst du Gruppen ignorieren.</div>
+    <p><b>Gruppen</b> erlauben unterschiedliche Regeln für unterschiedliche Geräte. Ohne eigene Gruppen gilt für alle Geräte dasselbe – das reicht für die meisten.</p>
     <ul>
       <li><b>Default</b> ist die Standardgruppe: Alle Geräte und alle Sperrlisten gehören automatisch dazu.</li>
       <li><b>Beispiel strenger Fernseher:</b> Gruppe „Fernseher“ anlegen → unter <a data-go="lists">Sperrlisten</a> eine strenge Liste bearbeiten und nur dieser Gruppe geben → unter <a data-go="clients">Geräte</a> den Fernseher eintragen und der Gruppe zuweisen.</li>
       <li><b>Beispiel ohne Filter:</b> Gruppe „Ohne Filter“ anlegen und einem Gerät <i>nur</i> diese Gruppe geben – dann wird bei ihm nichts blockiert.</li>
       <li>Schalter aus = die Regeln dieser Gruppe gelten vorübergehend nicht.</li>
     </ul>`,
-  localdns: `<p>Hier gibst du Geräten im Heimnetz <b>eigene Namen</b>, damit du dir keine Zahlen merken musst – z. B. <span class="mono">drucker.lan</span> statt <span class="mono">192.168.178.40</span>.</p>
+  localdns: `<div class="why"><b>Wozu?</b> Damit du Geräte im Heimnetz <b>mit einem Namen statt mit Zahlen</b> erreichst – praktisch für alles mit eigener Weboberfläche: Drucker, Netzwerkspeicher, Kamera, Smart-Home-Zentrale oder den Pi-hole selbst. Lesezeichen funktionieren auch nach einem Gerätetausch weiter – du änderst nur die IP hinter dem Namen. <b>Brauchst du nur, wenn du solche Geräte hast.</b> Namen, die die FritzBox kennt (z. B. <span class="mono">fritz.box</span>), gehen automatisch.</div>
+    <p>Hier gibst du Geräten im Heimnetz <b>eigene Namen</b>, damit du dir keine Zahlen merken musst – z. B. <span class="mono">drucker.lan</span> statt <span class="mono">192.168.178.40</span>.</p>
     <ul>
       <li><b>Namen (A-Eintrag):</b> Name → IP-Adresse. Danach kannst du im Browser z. B. <span class="mono">http://nas.lan</span> eingeben.</li>
       <li><b>Weiterleitung (CNAME):</b> ein zweiter Name für einen schon vorhandenen, z. B. <span class="mono">pihole.lan → pi.hole</span>.</li>
       <li>Endung <b>.lan</b> verwenden. Funktioniert nur zu Hause und nur auf Geräten, die den Pi-hole nutzen.</li>
       <li>Das Gerät sollte eine <b>feste IP</b> haben (in der FritzBox „immer die gleiche IPv4-Adresse zuweisen“).</li>
     </ul>`,
-  system: `<p>Zustand des Raspberry Pi und grundlegende Einstellungen.</p>
+  system: `<div class="why"><b>Wozu?</b> Zum <b>Nachsehen, ob der Pi gesund ist</b> (Temperatur, Auslastung, Updates) und ob die <b>Verschlüsselung aktiv</b> ist. Die Aktionen helfen bei Problemen – „DNS neu starten“, wenn etwas hängt – oder wenn du gespeicherte Anfragen löschen möchtest.</div>
+    <p>Zustand des Raspberry Pi und grundlegende Einstellungen.</p>
     <ul>
       <li><b>Auslastung:</b> Prozessor und Speicher sind beim Pi-hole fast immer niedrig. <b>Temperatur</b> bis ca. 70 °C ist in Ordnung.</li>
       <li><b>Versionen:</b> Steht dort „verfügbar“, gibt es ein Update – per Terminal: <span class="mono">ssh pihole 'sudo pihole -up'</span>.</li>
