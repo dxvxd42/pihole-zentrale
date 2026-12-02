@@ -19,7 +19,7 @@ const STATUS_DE = {
 };
 /* Kurze Erklärung je Status – Tooltip in der Abfragen-Liste */
 const STATUS_HELP = {
-  FORWARDED: 'War neu: Der Pi-hole hat verschlüsselt im Internet nachgefragt (bei Heimnetz-Namen die FritzBox).',
+  FORWARDED: 'War neu: Der Pi-hole hat verschlüsselt im Internet nachgefragt (bei Heimnetz-Namen den Router).',
   CACHE: 'Dieselbe Frage kam kurz vorher schon – sofort aus dem Speicher beantwortet, ohne Internet.',
   CACHE_STALE: 'Gespeicherte Antwort war gerade abgelaufen: trotzdem sofort geliefert, die frische wird im Hintergrund geholt.',
   RETRIED: 'Die erste Antwort kam nicht rechtzeitig, deshalb wurde noch einmal gefragt.',
@@ -34,7 +34,7 @@ const RESULT_GROUPS = {
   'Blockiert': BLOCK_HELP,
   'Sofort aus dem Speicher': 'Dieselbe Frage kam kurz vorher schon. Der Pi-hole kannte die Antwort und gab sie sofort zurück – ohne Internet, in unter 1 ms.',
   'Aus dem Speicher, wird erneuert': 'Die gespeicherte Antwort war gerade abgelaufen. Das Gerät bekam sie trotzdem sofort, der Pi-hole holt im Hintergrund die frische.',
-  'Im Internet nachgefragt': 'Neue Frage: Der Pi-hole hat verschlüsselt im Internet nachgefragt (meist 20–100 ms). Namen aus dem Heimnetz fragt er bei der FritzBox.',
+  'Im Internet nachgefragt': 'Neue Frage: Der Pi-hole hat verschlüsselt im Internet nachgefragt (meist 20–100 ms). Namen aus dem Heimnetz fragt er beim Router (z. B. FritzBox).',
   'Erneut nachgefragt': 'Die erste Antwort kam nicht rechtzeitig, deshalb wurde noch einmal gefragt.',
   'Antwort steht aus': 'Im Moment der Zählung war die Antwort noch unterwegs – oder es kam nie eine (z. B. Server nicht erreichbar).',
   'Sonstiges': 'Seltene Fälle, z. B. Datenbank kurz belegt.'
@@ -46,7 +46,8 @@ function upstreamInfo(u) {
   if (u.ip === 'blocklist') return ['Niemand – blockiert', 'Gesperrte Anfragen verlassen dein Netz gar nicht erst.'];
   if (u.ip === 'cache') return ['Pi-hole-Speicher', 'Die Antwort war schon bekannt und kam sofort, ohne Internet.'];
   if (u.port === 5335) return ['Internet über Unbound', 'Verschlüsselt über Quad9 – dein Internetanbieter sieht nicht, was gefragt wurde.'];
-  if (/fritz\.box$/i.test(u.name || '') || u.ip === '192.168.178.1') return ['FritzBox', 'Namen von Geräten im Heimnetz (z. B. „Mac.fritz.box“) kennt nur die FritzBox.'];
+  if (/fritz\.box$/i.test(u.name || '')) return ['FritzBox', 'Namen von Geräten im Heimnetz (z. B. „Mac.fritz.box“) kennt nur die FritzBox.'];
+  if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|f[cd][0-9a-f]{2}:)/i.test(u.ip)) return ['Router', 'Namen von Geräten im Heimnetz kennt nur der Router.'];
   return [u.name || u.ip, ''];
 }
 
@@ -69,7 +70,7 @@ const TYPE_INFO = {
 };
 
 const PALETTE = ['#7cc443', '#ff8fb0', '#d6a5b6', '#4f8f24', '#f2b544', '#b3e086', '#8f0f36', '#fde3ea'];
-const FIXED = { 'Blockiert': '#ff3d73', 'Niemand – blockiert': '#ff3d73', 'Sofort aus dem Speicher': '#d6a5b6', 'Pi-hole-Speicher': '#d6a5b6', 'Aus dem Speicher, wird erneuert': '#b07a8e', 'Im Internet nachgefragt': '#7cc443', 'Internet über Unbound': '#7cc443', 'FritzBox': '#f2b544', 'Antwort steht aus': '#f2b544', 'Erneut nachgefragt': '#8f0f36', 'Sonstiges': '#6b3a4b', 'Andere': '#6b3a4b' };
+const FIXED = { 'Blockiert': '#ff3d73', 'Niemand – blockiert': '#ff3d73', 'Sofort aus dem Speicher': '#d6a5b6', 'Pi-hole-Speicher': '#d6a5b6', 'Aus dem Speicher, wird erneuert': '#b07a8e', 'Im Internet nachgefragt': '#7cc443', 'Internet über Unbound': '#7cc443', 'FritzBox': '#f2b544', 'Router': '#f2b544', 'Antwort steht aus': '#f2b544', 'Erneut nachgefragt': '#8f0f36', 'Sonstiges': '#6b3a4b', 'Andere': '#6b3a4b' };
 
 /* ---------- API ---------- */
 let SID = null;
@@ -224,7 +225,7 @@ const HELP = {
   queries: `<div class="why"><b>Wozu?</b> Vor allem zur <b>Fehlersuche</b>: Geht eine Seite, ein Link oder eine App nicht, siehst du hier, ob der Pi-hole etwas blockiert hat – und gibst es mit einem Klick frei. Außerdem siehst du, <b>was ein Gerät im Hintergrund tut</b>, z. B. mit welchen Hersteller-Servern dein Fernseher spricht.</div>
     <p>Hier steht <b>jede einzelne Anfrage</b>, die neueste oben. So siehst du genau, welches Gerät wann welche Adresse wissen wollte.</p>
     <ul>
-      <li><span class="tag ok">Aus dem Internet</span> erlaubt – war neu, die Antwort kam verschlüsselt aus dem Internet (oder von der FritzBox).</li>
+      <li><span class="tag ok">Aus dem Internet</span> erlaubt – war neu, die Antwort kam verschlüsselt aus dem Internet (oder vom Router).</li>
       <li><span class="tag cache">Aus dem Speicher</span> erlaubt – dieselbe Frage kam kurz vorher schon, deshalb sofort beantwortet.</li>
       <li><span class="tag block">Sperrliste</span> blockiert – die Adresse steht auf einer Sperrliste, Werbung wird nicht geladen.</li>
       <li><b>Typ:</b> A = IPv4-Adresse, AAAA = IPv6-Adresse, HTTPS = Verbindungsdaten, PTR = Rückfrage „wer ist diese IP?“ (harmlos, macht das Netz selbst).</li>
