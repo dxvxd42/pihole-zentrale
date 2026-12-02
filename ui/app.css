@@ -85,9 +85,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);bor
 .donut-wrap{display:flex;align-items:center;gap:18px}
 .donut{width:130px;height:130px;flex:none}
 .donut-legend{display:flex;flex-direction:column;gap:5px;font-size:13px;min-width:0;flex:1}
-.donut-legend div{display:flex;justify-content:space-between;gap:10px;align-items:center}
-.donut-legend span:last-child{white-space:nowrap;flex:none}
-.donut-legend span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.donut-legend .dl-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.donut-legend .dl-val{white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+.donut-legend .dl-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.donut-legend .dl-desc{font-size:12px;line-height:1.35;color:var(--muted);margin:1px 0 3px 16px}
+.donut-wrap{flex-wrap:wrap;align-items:flex-start} .donut-legend{min-width:220px}
+.donut path{cursor:default}
 .donut-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 
 .toplist{display:flex;flex-direction:column;gap:6px}

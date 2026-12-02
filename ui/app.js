@@ -15,10 +15,61 @@ const BLOCKED = new Set(['GRAVITY', 'REGEX', 'DENYLIST', 'EXTERNAL_BLOCKED_IP', 
 const STATUS_DE = {
   GRAVITY: 'Sperrliste', REGEX: 'Regex-Sperre', DENYLIST: 'Eigene Sperre', GRAVITY_CNAME: 'Sperrliste (CNAME)', REGEX_CNAME: 'Regex (CNAME)', DENYLIST_CNAME: 'Eigene Sperre (CNAME)',
   EXTERNAL_BLOCKED_IP: 'Extern gesperrt', EXTERNAL_BLOCKED_NULL: 'Extern gesperrt', EXTERNAL_BLOCKED_NXRA: 'Extern gesperrt', EXTERNAL_BLOCKED_EDE15: 'Extern gesperrt', SPECIAL_DOMAIN: 'Spezial-Domain',
-  FORWARDED: 'Weitergeleitet', CACHE: 'Zwischenspeicher', CACHE_STALE: 'Zwischenspeicher (alt)', RETRIED: 'Wiederholt', RETRIED_DNSSEC: 'Wiederholt (DNSSEC)', IN_PROGRESS: 'Läuft', DBBUSY: 'DB belegt', UNKNOWN: 'Unbekannt'
+  FORWARDED: 'Aus dem Internet', CACHE: 'Aus dem Speicher', CACHE_STALE: 'Aus dem Speicher (wird erneuert)', RETRIED: 'Erneut gefragt', RETRIED_DNSSEC: 'Erneut gefragt (DNSSEC)', IN_PROGRESS: 'Antwort steht aus', DBBUSY: 'DB belegt', UNKNOWN: 'Unbekannt'
 };
+/* Kurze Erklärung je Status – Tooltip in der Abfragen-Liste */
+const STATUS_HELP = {
+  FORWARDED: 'War neu: Der Pi-hole hat verschlüsselt im Internet nachgefragt (bei Heimnetz-Namen die FritzBox).',
+  CACHE: 'Dieselbe Frage kam kurz vorher schon – sofort aus dem Speicher beantwortet, ohne Internet.',
+  CACHE_STALE: 'Gespeicherte Antwort war gerade abgelaufen: trotzdem sofort geliefert, die frische wird im Hintergrund geholt.',
+  RETRIED: 'Die erste Antwort kam nicht rechtzeitig, deshalb wurde noch einmal gefragt.',
+  RETRIED_DNSSEC: 'Für die Echtheitsprüfung (DNSSEC) wurde noch einmal gefragt.',
+  IN_PROGRESS: 'Die Antwort war noch unterwegs – oder es kam nie eine.',
+  SPECIAL_DOMAIN: 'Absichtlich gesperrt, damit Geräte den Pi-hole nicht umgehen (z. B. iCloud Private Relay, verschlüsseltes DNS des Geräts).'
+};
+const BLOCK_HELP = 'Steht auf einer Sperrliste: Das Gerät bekommt keine Adresse, Werbung oder Tracker werden nicht geladen.';
+
+/* Übersicht „Ergebnis“: Status → verständliche Gruppe + Erklärung */
+const RESULT_GROUPS = {
+  'Blockiert': BLOCK_HELP,
+  'Sofort aus dem Speicher': 'Dieselbe Frage kam kurz vorher schon. Der Pi-hole kannte die Antwort und gab sie sofort zurück – ohne Internet, in unter 1 ms.',
+  'Aus dem Speicher, wird erneuert': 'Die gespeicherte Antwort war gerade abgelaufen. Das Gerät bekam sie trotzdem sofort, der Pi-hole holt im Hintergrund die frische.',
+  'Im Internet nachgefragt': 'Neue Frage: Der Pi-hole hat verschlüsselt im Internet nachgefragt (meist 20–100 ms). Namen aus dem Heimnetz fragt er bei der FritzBox.',
+  'Erneut nachgefragt': 'Die erste Antwort kam nicht rechtzeitig, deshalb wurde noch einmal gefragt.',
+  'Antwort steht aus': 'Im Moment der Zählung war die Antwort noch unterwegs – oder es kam nie eine (z. B. Server nicht erreichbar).',
+  'Sonstiges': 'Seltene Fälle, z. B. Datenbank kurz belegt.'
+};
+const resultGroup = k => BLOCKED.has(k) ? 'Blockiert' : ({ CACHE: 'Sofort aus dem Speicher', CACHE_STALE: 'Aus dem Speicher, wird erneuert', FORWARDED: 'Im Internet nachgefragt', RETRIED: 'Erneut nachgefragt', RETRIED_DNSSEC: 'Erneut nachgefragt', IN_PROGRESS: 'Antwort steht aus' }[k] || 'Sonstiges');
+
+/* Übersicht „Wer hat geantwortet?“ */
+function upstreamInfo(u) {
+  if (u.ip === 'blocklist') return ['Niemand – blockiert', 'Gesperrte Anfragen verlassen dein Netz gar nicht erst.'];
+  if (u.ip === 'cache') return ['Pi-hole-Speicher', 'Die Antwort war schon bekannt und kam sofort, ohne Internet.'];
+  if (u.port === 5335) return ['Internet über Unbound', 'Verschlüsselt über Quad9 – dein Internetanbieter sieht nicht, was gefragt wurde.'];
+  if (/fritz\.box$/i.test(u.name || '') || u.ip === '192.168.178.1') return ['FritzBox', 'Namen von Geräten im Heimnetz (z. B. „Mac.fritz.box“) kennt nur die FritzBox.'];
+  return [u.name || u.ip, ''];
+}
+
+/* Übersicht „Abfrage-Arten“ */
+const TYPE_INFO = {
+  A: ['Adresse (IPv4)', 'Die klassische Adresse eines Servers, z. B. 17.253.144.10.'],
+  AAAA: ['Adresse (IPv6)', 'Dasselbe im neuen Format. Geräte fragen meist beides – deshalb sind A und AAAA fast gleich groß.'],
+  PTR: ['Name zu einer Adresse', 'Die Rückfrage „Wie heißt das Gerät mit dieser Adresse?“ – kommt meist von Geräten, die sich im Heimnetz gegenseitig suchen.'],
+  HTTPS: ['Verbindungs-Infos', 'Wie verbinde ich mich am besten (z. B. schnelleres HTTP/3)? Fragen vor allem Apple-Geräte und Browser.'],
+  SVCB: ['Dienst-Infos', 'Ähnlich wie HTTPS, z. B. die Suche nach verschlüsseltem DNS.'],
+  TXT: ['Text-Infos', 'Zusatzinfos einer Domain, z. B. zur Prüfung von E-Mail-Absendern.'],
+  SRV: ['Dienst-Standort', 'Wo läuft ein bestimmter Dienst (z. B. Chat, Kalender)?'],
+  MX: ['Mailserver', 'Welcher Server nimmt E-Mails für diese Domain an?'],
+  NS: ['Zuständiger Namensserver', 'Wer verwaltet diese Domain?'],
+  SOA: ['Domain-Verwaltung', 'Verwaltungsinfos einer Domain.'],
+  DS: ['Echtheitsprüfung', 'Schlüssel für DNSSEC – prüft, dass Antworten nicht gefälscht sind.'],
+  DNSKEY: ['Echtheitsprüfung', 'Schlüssel für DNSSEC – prüft, dass Antworten nicht gefälscht sind.'],
+  ANY: ['Alles auf einmal', 'Fragt alle Angaben gleichzeitig – selten.'],
+  OTHER: ['Sonstige', 'Seltene Arten.']
+};
+
 const PALETTE = ['#7cc443', '#ff8fb0', '#d6a5b6', '#4f8f24', '#f2b544', '#b3e086', '#8f0f36', '#fde3ea'];
-const FIXED = { 'Blockiert': '#ff3d73', 'Zwischenspeicher': '#d6a5b6', 'Weitergeleitet': '#7cc443', 'Unbound (verschlüsselt)': '#7cc443', 'Andere': '#6b3a4b' };
+const FIXED = { 'Blockiert': '#ff3d73', 'Niemand – blockiert': '#ff3d73', 'Sofort aus dem Speicher': '#d6a5b6', 'Pi-hole-Speicher': '#d6a5b6', 'Aus dem Speicher, wird erneuert': '#b07a8e', 'Im Internet nachgefragt': '#7cc443', 'Internet über Unbound': '#7cc443', 'FritzBox': '#f2b544', 'Antwort steht aus': '#f2b544', 'Erneut nachgefragt': '#8f0f36', 'Sonstiges': '#6b3a4b', 'Andere': '#6b3a4b' };
 
 /* ---------- API ---------- */
 let SID = null;
@@ -90,9 +141,10 @@ function barChart(el, rows) {
     g.onmouseleave = hideTip;
   });
 }
+/* entries: [Name, Anzahl, Erklärung?] */
 function donut(el, entries) {
   entries = entries.filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]);
-  if (entries.length > 7) { const rest = entries.slice(6).reduce((s, e) => s + e[1], 0); entries = [...entries.slice(0, 6), ['Andere', rest]]; }
+  if (entries.length > 7) { const rest = entries.slice(6).reduce((s, e) => s + e[1], 0); entries = [...entries.slice(0, 6), ['Andere', rest, 'Mehrere seltene Einträge zusammengefasst.']]; }
   const tot = entries.reduce((s, e) => s + e[1], 0);
   if (!tot) { el.innerHTML = '<div class="empty">Noch keine Daten</div>'; return; }
   let a = -Math.PI / 2, paths = '', free = 0;
@@ -102,15 +154,22 @@ function donut(el, entries) {
     const r = 50, ri = 32, c = 60;
     const p = (ang, rad) => `${c + rad * Math.cos(ang)} ${c + rad * Math.sin(ang)}`;
     const large = a2 - a > Math.PI ? 1 : 0;
-    paths += `<path d="M${p(a, r)} A${r} ${r} 0 ${large} 1 ${p(a2, r)} L${p(a2, ri)} A${ri} ${ri} 0 ${large} 0 ${p(a, ri)}Z" fill="${cols[i]}"/>`;
+    paths += `<path data-i="${i}" d="M${p(a, r)} A${r} ${r} 0 ${large} 1 ${p(a2, r)} L${p(a2, ri)} A${ri} ${ri} 0 ${large} 0 ${p(a, ri)}Z" fill="${cols[i]}"/>`;
     a = a2;
   });
-  el.innerHTML = `<div class="donut-wrap"><svg class="donut" viewBox="0 0 120 120">${paths}</svg><div class="donut-legend">${entries.map((e, i) => `<div><span><i style="background:${cols[i]}"></i>${esc(e[0])}</span><span class="muted">${pct(e[1] / tot * 100)}</span></div>`).join('')}</div></div>`;
+  el.innerHTML = `<div class="donut-wrap"><svg class="donut" viewBox="0 0 120 120">${paths}</svg><div class="donut-legend">${entries.map((e, i) => `<div class="dl-row">
+      <div class="dl-head"><span class="dl-name"><i style="background:${cols[i]}"></i>${esc(e[0])}</span><span class="dl-val">${pct(e[1] / tot * 100)} <span class="muted">· ${fmt(e[1])}</span></span></div>
+      ${e[2] ? `<div class="dl-desc">${esc(e[2])}</div>` : ''}</div>`).join('')}</div></div>`;
+  $$('path[data-i]', el).forEach(p => {
+    const e = entries[p.dataset.i];
+    p.onmousemove = ev => showTip(ev, `<b>${esc(e[0])}</b><br>${fmt(e[1])} Anfragen (${pct(e[1] / tot * 100)})`);
+    p.onmouseleave = hideTip;
+  });
 }
 function topList(el, items, blocked, onClick) {
   if (!items.length) { el.innerHTML = '<div class="empty">Noch keine Daten</div>'; return; }
   const max = Math.max(...items.map(i => i.count));
-  el.innerHTML = `<div class="toplist">${items.map((it, i) => `<div class="toprow ${blocked ? 'blk' : ''}"><div class="bar" style="width:${it.count / max * 100}%"></div><span class="name" data-i="${i}" title="${esc(it.label)}">${esc(it.label)}</span><span class="cnt">${fmt(it.count)}</span></div>`).join('')}</div>`;
+  el.innerHTML = `<div class="toplist">${items.map((it, i) => `<div class="toprow ${blocked ? 'blk' : ''}"><div class="bar" style="width:${it.count / max * 100}%"></div><span class="name" data-i="${i}" title="${esc(it.title || it.label)}">${esc(it.label)}</span><span class="cnt">${fmt(it.count)}</span></div>`).join('')}</div>`;
   if (onClick) $$('.name', el).forEach(n => n.onclick = () => onClick(items[n.dataset.i]));
 }
 
@@ -159,13 +218,14 @@ const HELP = {
       <li><b>Blockiert:</b> so oft wurde Werbung oder ein Tracker verhindert. <b>Anteil blockiert</b> liegt normalerweise bei 10–30 %.</li>
       <li><b>Domains auf Sperrlisten:</b> so viele bekannte Werbe-/Tracking-Adressen kennt der Pi-hole.</li>
       <li><b>Zeitverlauf:</b> jeder Balken sind 10 Minuten – <span style="color:var(--ok)">grün</span> erlaubt, <span style="color:var(--block)">rot</span> blockiert. Mit der Maus drüberfahren zeigt die Zahlen.</li>
+      <li><b>Die drei Kreise:</b> unter jedem Eintrag steht, was er bedeutet; dahinter Anteil und Anzahl. Viel <b>„aus dem Speicher“</b> ist gut – das spart Zeit und Internet.</li>
     </ul>
     <p class="tip-line">💡 Klick auf eine Domain oder ein Gerät in den Listen unten zeigt dir die passenden Anfragen.</p>`,
   queries: `<div class="why"><b>Wozu?</b> Vor allem zur <b>Fehlersuche</b>: Geht eine Seite, ein Link oder eine App nicht, siehst du hier, ob der Pi-hole etwas blockiert hat – und gibst es mit einem Klick frei. Außerdem siehst du, <b>was ein Gerät im Hintergrund tut</b>, z. B. mit welchen Hersteller-Servern dein Fernseher spricht.</div>
     <p>Hier steht <b>jede einzelne Anfrage</b>, die neueste oben. So siehst du genau, welches Gerät wann welche Adresse wissen wollte.</p>
     <ul>
-      <li><span class="tag ok">Weitergeleitet</span> erlaubt – die Antwort kam verschlüsselt aus dem Internet.</li>
-      <li><span class="tag cache">Zwischenspeicher</span> erlaubt – war schon bekannt und wurde sofort beantwortet.</li>
+      <li><span class="tag ok">Aus dem Internet</span> erlaubt – war neu, die Antwort kam verschlüsselt aus dem Internet (oder von der FritzBox).</li>
+      <li><span class="tag cache">Aus dem Speicher</span> erlaubt – dieselbe Frage kam kurz vorher schon, deshalb sofort beantwortet.</li>
       <li><span class="tag block">Sperrliste</span> blockiert – die Adresse steht auf einer Sperrliste, Werbung wird nicht geladen.</li>
       <li><b>Typ:</b> A = IPv4-Adresse, AAAA = IPv6-Adresse, HTTPS = Verbindungsdaten, PTR = Rückfrage „wer ist diese IP?“ (harmlos, macht das Netz selbst).</li>
     </ul>
@@ -249,34 +309,46 @@ views.dash = {
       </div>
       <div class="card mt"><h2>Anfragen im Zeitverlauf <span class="muted">letzte 24 Stunden</span></h2><p class="hint">Wann wie viel los war – nachts ist es meist ruhig.</p><div id="hist"></div></div>
       <div class="grid three mt">
-        <div class="card"><h2>Abfrage-Arten</h2><p class="hint">A = IPv4, AAAA = IPv6, HTTPS = Verbindungsdaten, PTR = Rückfrage nach Namen.</p><div id="types"></div></div>
-        <div class="card"><h2>Ziele</h2><p class="hint">Woher die Antwort kam: aus dem Speicher, verschlüsselt aus dem Internet oder blockiert.</p><div id="ups"></div></div>
-        <div class="card"><h2>Ergebnis</h2><p class="hint">Was mit den Anfragen passiert ist.</p><div id="stat"></div></div>
+        <div class="card"><h2>Was wurde gefragt?</h2><p class="hint">Die Art der Anfrage. Fast immer geht es um die Adresse eines Servers.</p><div id="types"></div></div>
+        <div class="card"><h2>Wer hat geantwortet?</h2><p class="hint">Woher die Antwort für das Gerät kam.</p><div id="ups"></div></div>
+        <div class="card"><h2>Was ist passiert?</h2><p class="hint">Was der Pi-hole mit jeder Anfrage gemacht hat – wie „Wer hat geantwortet?“, nur genauer aufgeschlüsselt.</p><div id="stat"></div></div>
       </div>
       <div class="grid three mt">
         <div class="card"><h2>Häufigste Domains</h2><p class="hint">Die am meisten angefragten erlaubten Adressen.</p><div id="topd"></div></div>
         <div class="card"><h2>Häufigste Blockierte</h2><p class="hint">Diese Werbe-/Tracking-Adressen wurden am öftesten verhindert.</p><div id="topb"></div></div>
-        <div class="card"><h2>Aktivste Geräte</h2><p class="hint">Welche Geräte am meisten fragen. Klick zeigt ihre Anfragen.</p><div id="topc"></div></div>
+        <div class="card"><h2>Aktivste Geräte</h2><p class="hint">Welche Geräte am meisten fragen. Ein Gerät mit mehreren Adressen (Handys wechseln ihre IPv6-Adresse) wird zusammengezählt. Klick zeigt seine Anfragen.</p><div id="topc"></div></div>
       </div>`;
     await this.update();
     refreshT = setInterval(() => this.update().catch(() => { }), 10000);
   },
   async update() {
-    const [s, h, td, tb, tc, up] = await Promise.all([api('stats/summary'), api('history'), api('stats/top_domains?count=10'), api('stats/top_domains?blocked=true&count=10'), api('stats/top_clients?count=10'), api('stats/upstreams')]);
+    const [s, h, td, tb, tc, up] = await Promise.all([api('stats/summary'), api('history'), api('stats/top_domains?count=10'), api('stats/top_domains?blocked=true&count=10'), api('stats/top_clients?count=60'), api('stats/upstreams')]);
     if (!$('#k1')) return;
     $('#k1').textContent = fmt(s.queries.total); $('#k1s').textContent = `${fmt(s.clients.active)} aktive Geräte · ${s.queries.frequency.toLocaleString('de-DE', { maximumFractionDigits: 1 })}/s`;
     $('#k2').textContent = fmt(s.queries.blocked); $('#k2s').textContent = `${fmt(s.queries.unique_domains)} verschiedene Domains`;
-    $('#k3').textContent = pct(s.queries.percent_blocked); $('#k3s').textContent = `${fmt(s.queries.cached)} aus Zwischenspeicher`;
+    $('#k3').textContent = pct(s.queries.percent_blocked); $('#k3s').textContent = `${fmt(s.queries.cached)} sofort aus dem Speicher beantwortet`;
     $('#k4').textContent = fmt(s.gravity.domains_being_blocked); $('#k4s').textContent = 'aktualisiert vor ' + ago(s.gravity.last_update);
     barChart($('#hist'), h.history);
-    donut($('#types'), Object.entries(s.queries.types));
-    donut($('#ups'), up.upstreams.map(u => [u.ip === 'blocklist' ? 'Blockiert' : u.ip === 'cache' ? 'Zwischenspeicher' : (u.port === 5335 ? 'Unbound (verschlüsselt)' : u.name || u.ip), u.count]));
-    const grp = {}; for (const [k, n] of Object.entries(s.queries.status)) { const l = BLOCKED.has(k) ? 'Blockiert' : (STATUS_DE[k] || k); grp[l] = (grp[l] || 0) + n; }
-    donut($('#stat'), Object.entries(grp));
+    donut($('#types'), Object.entries(s.queries.types).map(([k, n]) => { const t = TYPE_INFO[k]; return t ? [k === 'OTHER' ? t[0] : `${k} – ${t[0]}`, n, t[1]] : [k, n]; }));
+    const ups = {}; for (const u of up.upstreams) { const [l, d] = upstreamInfo(u); ups[l] = ups[l] || [l, 0, d]; ups[l][1] += u.count; }
+    donut($('#ups'), Object.values(ups));
+    const grp = {}; for (const [k, n] of Object.entries(s.queries.status)) { const l = resultGroup(k); grp[l] = grp[l] || [l, 0, RESULT_GROUPS[l]]; grp[l][1] += n; }
+    donut($('#stat'), Object.values(grp));
     const goQ = q => { qFilter = q; go('queries'); };
     topList($('#topd'), td.domains.map(d => ({ label: d.domain, count: d.count })), false, it => goQ({ domain: it.label }));
     topList($('#topb'), tb.domains.map(d => ({ label: d.domain, count: d.count })), true, it => goQ({ domain: it.label }));
-    topList($('#topc'), tc.clients.map(c => ({ label: c.name ? `${c.name} (${c.ip})` : c.ip, ip: c.ip, count: c.count })), false, it => goQ({ client: it.ip }));
+    // Gleicher Name = gleiches Gerät (Handys nutzen mehrere, wechselnde IPv6-Adressen)
+    const byDev = new Map();
+    for (const c of tc.clients) {
+      const key = c.name || c.ip, g = byDev.get(key) || { name: c.name, ips: [], count: 0 };
+      g.ips.push(c.ip); g.count += c.count; byDev.set(key, g);
+    }
+    const devs = [...byDev.values()].sort((a, b) => b.count - a.count).slice(0, 10);
+    topList($('#topc'), devs.map(g => {
+      const short = g.name ? g.name.replace(/\.(fritz\.box|lan|local)$/i, '') : '';
+      const label = !g.name ? g.ips[0] : g.ips.length > 1 ? `${short} (${g.ips.length} Adressen)` : `${short} (${g.ips[0]})`;
+      return { label, title: (g.name ? g.name + '\n' : '') + g.ips.join('\n'), client: g.name || g.ips[0], count: g.count };
+    }), false, it => goQ({ client: it.client }));
   }
 };
 
@@ -316,7 +388,7 @@ views.queries = {
       const b = BLOCKED.has(q.status), cls = b ? 'block' : (q.status.startsWith('CACHE') ? 'cache' : 'ok');
       return `<tr><td class="mono">${tstr(q.time)}</td><td><span class="tag">${esc(q.type)}</span></td><td class="dom" title="${esc(q.domain)}">${esc(q.domain)}${q.cname ? `<div class="muted small">↳ ${esc(q.cname)}</div>` : ''}</td>
         <td>${esc(q.client.name || q.client.ip)}${q.client.name ? `<div class="muted small">${esc(q.client.ip)}</div>` : ''}</td>
-        <td><span class="tag ${cls}">${esc(STATUS_DE[q.status] || q.status)}</span>${q.dnssec && q.dnssec !== 'UNKNOWN' ? `<div class="muted small">DNSSEC: ${esc(q.dnssec)}</div>` : ''}</td>
+        <td><span class="tag ${cls}" title="${esc(STATUS_HELP[q.status] || (b ? BLOCK_HELP : ''))}">${esc(STATUS_DE[q.status] || q.status)}</span>${q.dnssec && q.dnssec !== 'UNKNOWN' ? `<div class="muted small">DNSSEC: ${esc(q.dnssec)}</div>` : ''}</td>
         <td class="muted small">${esc(q.reply?.type || '')}${q.reply?.time > 0 ? ` · ${(q.reply.time * 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ms` : ''}</td>
         <td class="actions">${b ? `<button class="btn small" data-a="allow" data-i="${i}">Erlauben</button>` : `<button class="btn small danger" data-a="deny" data-i="${i}">Sperren</button>`}</td></tr>`;
     }).join('') : '<tr><td colspan="7" class="empty">Keine passenden Abfragen</td></tr>';
